@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Just Cancel It</title>
+<style>
+  :root { --bg:#0b0d12; --card:#151922; --line:#242b38; --text:#e8ecf3; --mute:#8b95a8; --green:#22c55e; --red:#ef4444; --accent:#7c5cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 60px; }
+  header h1 { margin:0; font-size:30px; letter-spacing:-.5px; }
+  header p { margin:6px 0 0; color:var(--mute); }
+  .summary { display:flex; gap:12px; margin:26px 0 16px; flex-wrap:wrap; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; min-width:170px; }
+  .stat b { display:block; font-size:24px; margin-top:4px; }
+  .stat span { color:var(--mute); font-size:13px; }
+  .stat.save b { color:var(--green); }
+  .list { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .row { display:flex; align-items:center; gap:14px; padding:16px 18px; border-bottom:1px solid var(--line); }
+  .row:last-child { border-bottom:0; }
+  .logo { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-size:20px; background:#1f2533; }
+  .meta { flex:1; } .meta b { display:block; } .meta span { color:var(--mute); font-size:13px; }
+  .price { font-variant-numeric:tabular-nums; color:var(--mute); }
+  button { font:inherit; border:0; border-radius:9px; padding:9px 16px; cursor:pointer; background:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { background:#2a3140; color:#66708a; cursor:not-allowed; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--mute); }
+  .row.cancelled { opacity:.55; } .row.cancelled .meta b { text-decoration:line-through; }
+  .tag { font-size:12px; padding:3px 8px; border-radius:99px; background:#13301f; color:var(--green); }
+  #run { display:none; margin-top:22px; }
+  .grid { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; }
+  @media (max-width:800px){ .grid{grid-template-columns:1fr} }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .panel h3 { margin:0 0 12px; font-size:13px; color:var(--mute); text-transform:uppercase; letter-spacing:.08em; display:flex; justify-content:space-between; }
+  .shot { width:100%; aspect-ratio: 4/3; background:#0b0d12 center/contain no-repeat; border-radius:10px; border:1px solid var(--line); display:grid; place-items:center; color:var(--mute); overflow:hidden; }
+  .shot img { width:100%; height:100%; object-fit:contain; display:block; }
+  #feed { max-height:360px; overflow:auto; display:flex; flex-direction:column; gap:8px; font-size:14px; }
+  .item { padding:8px 10px; border-radius:8px; background:#10141c; border-left:3px solid var(--line); animation: in .25s ease; }
+  .item.thought { border-left-color:var(--accent); } .item.action { border-left-color:#38bdf8; color:#b6c3dc; font-family:ui-monospace,Menlo,monospace; font-size:12.5px; }
+  @keyframes in { from { opacity:0; transform:translateY(4px);} }
+  .pulse { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--green); margin-right:6px; animation:p 1.1s infinite; }
+  @keyframes p { 50% { opacity:.25; } }
+  #result { display:none; margin-top:16px; border-color:#1d4d31; background:linear-gradient(180deg,#112419,#151922); }
+  #result.fail { border-color:#5b2328; background:linear-gradient(180deg,#2a1215,#151922); }
+  .ref { font-size:38px; font-weight:800; letter-spacing:1px; font-family:ui-monospace,Menlo,monospace; margin:6px 0; }
+  .row2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  small.note { color:var(--mute); display:block; margin-top:22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>✂️ Just Cancel It</h1>
+    <p>An AI agent that gets past the dark patterns and cancels your subscriptions for you.</p>
+  </header>
+
+  <div class="summary">
+    <div class="stat"><span>Subscriptions found on card •••• 4242</span><b id="count">4</b></div>
+    <div class="stat"><span>Spent per month</span><b id="monthly">£0</b></div>
+    <div class="stat save"><span>Saved per year</span><b id="saved">£0</b></div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <section id="run">
+    <div class="grid">
+      <div class="panel">
+        <h3><span>Agent's browser</span><span id="status"><span class="pulse"></span>working…</span></h3>
+        <div class="shot" id="shot">Starting a cloud browser…</div>
+      </div>
+      <div class="panel">
+        <h3><span>What the agent is doing</span><span id="meta">0 steps · 0s</span></h3>
+        <div id="feed"></div>
+      </div>
+    </div>
+    <div class="panel" id="result"></div>
+  </section>
+
+  <small class="note">Demo: the subscription list is sample data (a real product would detect it via Open Banking). The cancellation itself is a real AI agent driving a real browser against a mock gym site full of dark patterns.</small>
+</div>
+
+<script>
+const SUBS = [
+  { id:'ironpulse', name:'IronPulse Gym', icon:'💪', price:34.99, note:'Premium membership', live:true },
+  { id:'streammax', name:'StreamMax', icon:'🎬', price:12.99, note:'Standard plan', live:false },
+  { id:'cloudbox',  name:'CloudBox',  icon:'☁️', price:2.99,  note:'200 GB storage', live:false },
+  { id:'fitmeal',   name:'FitMeal Box', icon:'🥗', price:49.00, note:'Weekly box', live:false },
+];
+const cancelled = new Set();
+let polling = null;
+
+const $ = id => document.getElementById(id);
+const money = n => '£' + n.toFixed(2);
+
+function renderList() {
+  const active = SUBS.filter(s => !cancelled.has(s.id));
+  $('count').textContent = active.length;
+  $('monthly').textContent = money(active.reduce((a, s) => a + s.price, 0));
+  $('saved').textContent = money(SUBS.filter(s => cancelled.has(s.id)).reduce((a, s) => a + s.price * 12, 0));
+  $('list').replaceChildren(...SUBS.map(s => {
+    const row = document.createElement('div');
+    row.className = 'row' + (cancelled.has(s.id) ? ' cancelled' : '');
+    const done = cancelled.has(s.id);
+    row.innerHTML = `<div class="logo">${s.icon}</div>
+      <div class="meta"><b></b><span></span></div>
+      <div class="price">${money(s.price)}/mo</div>`;
+    row.querySelector('b').textContent = s.name;
+    row.querySelector('span').textContent = s.note;
+    const btn = document.createElement('button');
+    if (done) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'Cancelled'; row.append(t); }
+    else {
+      btn.textContent = 'Cancel it';
+      btn.disabled = !s.live || !!polling;
+      btn.title = s.live ? '' : 'Demo only: only IronPulse runs a real agent';
+      btn.onclick = () => start(s);
+      row.append(btn);
+    }
+    return row;
+  }));
+}
+
+async function start(sub) {
+  $('run').style.display = 'block';
+  $('result').style.display = 'none';
+  $('result').className = 'panel';
+  $('feed').replaceChildren();
+  $('shot').replaceChildren(document.createTextNode('Starting a cloud browser…'));
+  $('status').innerHTML = '<span class="pulse"></span>working…';
+  $('meta').textContent = '0 steps · 0s';
+  $('run').scrollIntoView({ behavior: 'smooth' });
+  let id;
+  try {
+    const r = await fetch('/cancel', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ service: sub.id }) });
+    if (!r.ok) throw new Error(await r.text());
+    id = (await r.json()).id;
+  } catch (e) { return showResult(sub, { status:'failed', error:'Could not start the agent: ' + e.message }); }
+
+  polling = true; renderList();
+  let fed = 0, lastShots = 0;
+  const tick = async () => {
+    let j;
+    try { j = await (await fetch('/cancel/' + id)).json(); } catch { return setTimeout(tick, 2000); }
+    $('meta').textContent = `${j.steps} steps · ${j.elapsed}s`;
+    for (const f of j.feed.slice(fed)) {
+      const d = document.createElement('div'); d.className = 'item ' + f.kind; d.textContent = f.text; $('feed').append(d);
+    }
+    if (j.feed.length > fed) $('feed').scrollTop = $('feed').scrollHeight;
+    fed = j.feed.length;
+    if (j.screenshot_count !== lastShots) {
+      lastShots = j.screenshot_count;
+      const img = new Image(); img.alt = 'agent browser';
+      img.onload = () => $('shot').replaceChildren(img);
+      img.src = `/cancel/${id}/screenshot?t=${lastShots}`;
+    }
+    if (j.status === 'running') return setTimeout(tick, 1500);
+    polling = null; showResult(sub, j, id);
+  };
+  tick();
+}
+
+function showResult(sub, j, id) {
+  polling = null;
+  const box = $('result'); box.style.display = 'block';
+  if (j.status === 'done') {
+    cancelled.add(sub.id);
+    $('status').textContent = '✅ done';
+    box.innerHTML = `<h3><span>Result</span><span></span></h3>
+      <div>✅ <b></b> cancelled. Dark patterns beaten.</div>
+      <div class="ref"></div>
+      <div class="row2"><span class="tag">You save <span class="sv"></span> a year</span>
+      <button class="ghost" id="dl">Save proof screenshot</button><button class="ghost" id="speak">🔊 Read it out</button></div>`;
+    box.querySelector('b').textContent = sub.name;
+    box.querySelector('.ref').textContent = j.reference;
+    box.querySelector('.sv').textContent = money(sub.price * 12);
+    $('dl').onclick = () => { const a = document.createElement('a'); a.href = `/cancel/${id}/screenshot`; a.download = `${j.reference}.png`; a.click(); };
+    $('speak').onclick = () => speechSynthesis.speak(new SpeechSynthesisUtterance(
+      `Done. ${sub.name} is cancelled. Your reference is ${j.reference.split('').join(' ')}. You will save ${Math.round(sub.price * 12)} pounds a year.`));
+  } else {
+    box.className = 'panel fail';
+    $('status').textContent = '❌ failed';
+    box.innerHTML = '<h3><span>The agent got stuck</span><span></span></h3><div class="err"></div>';
+    box.querySelector('.err').textContent = j.error || 'Unknown error';
+  }
+  renderList();
+}
+
+renderList();
+</script>
+</body>
+</html>

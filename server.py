@@ -15,7 +15,7 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from hai_agents import Client
 from pydantic import BaseModel
 
@@ -165,4 +165,4 @@ def latest_screenshot(job_id: str, n: int = -1):
 
 @app.get("/")
 def root():
-    return {"ok": True, "services": {k: v["name"] for k, v in SERVICES.items()}}
+    return FileResponse("static/index.html")
